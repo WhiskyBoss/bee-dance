@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蜜蜂搖擺舞 Bee Waggle Dance</title>
+<style>
+:root{--bg:#171106;--panel:#241a0a;--panel2:#2e2110;--ink:#f7ead0;--mut:#c9b18a;--acc:#ffb300;--acc2:#ffd54f;--line:#4a3818;--good:#9ccc65;--bad:#ef5350}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;line-height:1.55}
+header{padding:14px 16px 4px;max-width:1100px;margin:auto}
+h1{margin:0;font-size:1.5rem}
+h1 .en{color:var(--acc);font-size:1rem;font-weight:600}
+.sub{color:var(--mut);margin:6px 0 0;font-size:.92rem}
+main{max-width:1100px;margin:auto;padding:12px 16px 20px;display:grid;gap:14px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:.95rem;cursor:pointer;min-height:44px}
+button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);color:#241a00;font-weight:700;border-color:var(--acc)}
+.stage{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:760px){.stage{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.card h2{margin:0 0 8px;font-size:1.02rem}
+.card h2 span{color:var(--mut);font-weight:400;font-size:.85rem}
+canvas{width:100%;height:auto;display:block;border-radius:10px;background:#100b03;touch-action:none}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 18px}
+.ctl label{display:flex;justify-content:space-between;font-size:.9rem;color:var(--mut);margin-bottom:2px}
+.ctl label b{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.readouts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.ro{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.ro .k{font-size:.78rem;color:var(--mut)}
+.ro .v{font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
+.ro .v small{font-size:.75rem;color:var(--mut);font-weight:400}
+.note{color:var(--mut);font-size:.88rem}
+.note b{color:var(--acc2)}
+#stScore{font-size:1rem}
+.hidden{display:none!important}
+footer{max-width:1100px;margin:auto;padding:0 16px 28px;color:var(--mut);font-size:.82rem}
+footer .disc{border-top:1px solid var(--line);padding-top:10px}
+</style>
+</head>
+<body>
+<header>
+<h1>🐝 蜜蜂搖擺舞 <span class="en">Bee Waggle Dance</span></h1>
+<p class="sub">採蜜蜂回巢後在垂直蜂脾上跳「8 字舞」：<b>搖擺段與垂直線的夾角</b>編碼食物方向（相對太陽方位），<b>搖擺持續時間</b>編碼距離。設定花源看牠怎麼跳，或挑戰自己解碼。</p>
+</header>
+<main>
+<div class="tabs" role="tablist">
+<button id="tabEncode" data-mode="encode" class="on">① 編碼模式：設定花源看舞蹈</button>
+<button id="tabDecode" data-mode="decode">② 解碼挑戰：看舞猜花源</button>
+</div>
+
+<div class="stage">
+<section class="card">
+<h2>巢內蜂脾（垂直面）<span>— 向上 = 太陽方向</span></h2>
+<canvas id="combCanvas" width="520" height="520" aria-label="蜂脾上的搖擺舞動畫"></canvas>
+<div class="row" style="margin-top:10px">
+<button id="btnPlay">⏸ 暫停</button>
+<button id="btnReset">↺ 重置舞蹈</button>
+<button id="btnRecruit">🐝 派出招募蜂</button>
+</div>
+</section>
+<section class="card">
+<h2>巢外地圖（俯視）<span id="mapHint">— 點按地圖設定花源位置</span></h2>
+<canvas id="mapCanvas" width="520" height="520" aria-label="蜂巢周邊地圖"></canvas>
+<div class="row" style="margin-top:10px">
+<button id="btnNewChallenge" class="hidden">🎲 新挑戰</button>
+<button id="btnSubmitGuess" class="hidden">✔ 送出猜測</button>
+<label class="note" id="hintWrap"><input type="checkbox" id="chkHints"> 顯示量測提示（角度／秒數）</label>
+</div>
+<p class="note" id="stScore" aria-live="polite"></p>
+</section>
+</div>
+
+<section class="card">
+<div class="readouts">
+<div class="ro"><div class="k">食物方位（羅盤，北=0°）</div><div class="v" id="stBearing">—</div></div>
+<div class="ro"><div class="k">食物距離</div><div class="v" id="stDist">—</div></div>
+<div class="ro"><div class="k">太陽方位</div><div class="v" id="stSun">—</div></div>
+<div class="ro"><div class="k">搖擺角（相對垂直線）</div><div class="v" id="stAngle">—</div></div>
+<div class="ro"><div class="k">搖擺持續時間</div><div class="v" id="stDuration">—</div></div>
+<div class="ro"><div class="k">招募蜂抵達花源</div><div class="v" id="stRecruits">0 / 0</div></div>
+</div>
+</section>
+
+<section class="card">
+<h2>控制</h2>
+<div class="controls">
+<div class="ctl"><label>太陽方位角 <b id="vSun">120°</b></label><input type="range" id="rngSun" min="0" max="359" step="1" value="120"></div>
+<div class="ctl"><label>食物方位角 <b id="vBearing">200°</b></label><input type="range" id="rngBearing" min="0" max="359" step="1" value="200"></div>
+<div class="ctl"><label>食物距離 <b id="vDist">1500 m</b></label><input type="range" id="rngDist" min="20" max="3000" step="10" value="1500"></div>
+<div class="ctl"><label>距離校準（約） <b id="vCal">850 m/秒</b></label><input type="range" id="rngCal" min="750" max="1000" step="10" value="850"></div>
+<div class="ctl"><label>播放速度 <b id="vSpeed">1.0×</b></label><input type="range" id="rngSpeed" min="0.25" max="3" step="0.25" value="1"></div>
+</div>
+<p class="note">怎麼讀舞：食物正對太陽方向 → 搖擺段<b>直直向上</b>；食物在太陽方位右邊 90° → 搖擺段<b>向右水平</b>；正背對太陽 → <b>直直向下</b>。距離校準是<b>約略值</b>：文獻中 1 秒搖擺約對應 750–1000 m，依蜂種與地形而異，可用滑桿調整。距離小於約 50 m 時蜜蜂改跳不帶方向資訊的<b>圓舞</b>。招募蜂飛行方向帶有散布（真實蜂群的溝通本來就不精確），抵達判定為花源 180 m 內。</p>
+</section>
+</main>
+<footer>
+<p class="disc">免責聲明：本頁為教育模擬，簡化了真實蜜蜂溝通（忽略氣味、聲音、蜂脾傾斜、太陽移動補償、風與地標等）。角度／距離編碼關係依 Karl von Frisch 以來的經典研究，距離校準僅為約略值，不同蜂種與環境差異很大。地圖與蜂脾圖形為示意，非實測資料。</p>
+</footer>
+<script>
+"use strict";
+/* ============ core model (pure functions) ============ */
+const DEG=Math.PI/180;
+const ROUND_DANCE_MAX_M=50;          /* below ~50 m: round dance, no direction */
+const DEFAULT_CAL=850;               /* m per second of waggle (approx. 750-1000) */
+const MAP_RANGE_M=3200;              /* map half-width in metres */
+const ARRIVE_RADIUS_M=180;
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function gauss(rng){let u=0,v=0;while(!u)u=rng();while(!v)v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
+/* normalize angle to (-180,180] */
+function normalizeAngle(a){let x=((a%360)+360)%360;if(x>180)x-=360;return x;}
+function normalizeBearing(a){return ((a%360)+360)%360;}
+/* smallest absolute angular difference, 0..180 */
+function angleDiff(a,b){return Math.abs(normalizeAngle(a-b));}
+
+/* Encode: food bearing/dist + sun azimuth -> dance.
+   Waggle angle = food bearing - sun azimuth (clockwise from vertical/up).
+   Waggle duration = distance / calibration. */
+function encodeDance(bearingDeg,distanceM,sunDeg,cal){
+  cal=cal||DEFAULT_CAL;
+  if(distanceM<ROUND_DANCE_MAX_M)
+    return {type:"round",angleDeg:0,durationSec:0,bearingDeg:normalizeBearing(bearingDeg),distanceM,sunDeg:normalizeBearing(sunDeg),cal};
+  return {type:"waggle",angleDeg:normalizeAngle(bearingDeg-sunDeg),
+          durationSec:distanceM/cal,
+          bearingDeg:normalizeBearing(bearingDeg),distanceM,
+          sunDeg:normalizeBearing(sunDeg),cal};
+}
+/* Decode: observed waggle angle/duration + sun -> food location. */
+function decodeDance(angleDeg,durationSec,sunDeg,cal){
+  cal=cal||DEFAULT_CAL;
+  return {bearingDeg:normalizeBearing(sunDeg+angleDeg),distanceM:durationSec*cal};
+}
+/* map offsets: east/north metres <-> bearing/dist */
+function bearingDistanceFromOffset(eastM,northM){
+  return {bearingDeg:normalizeBearing(Math.atan2(eastM,northM)/DEG),
+          distanceM:Math.hypot(eastM,northM)};
+}
+function offsetFromBearingDistance(bearingDeg,distanceM){
+  const r=bearingDeg*DEG;
+  return {eastM:distanceM*Math.sin(r),northM:distanceM*Math.cos(r)};
+}
+function compassName(b){
+  const names=["北","東北","東","東南","南","西南","西","西北"];
+  return names[Math.round(normalizeBearing(b)/45)%8];
+}
+/* Challenge scoring: gaussian falloff on direction and distance,
+   combined by geometric mean so both must be right to score well
+   (exact distance in the opposite direction earns ~0). */
+function scoreGuess(trueB,trueD,guessB,guessD){
+  const angErr=angleDiff(trueB,guessB);
+  const distErrM=Math.abs(trueD-guessD);
+  const relErr=trueD>0?distErrM/trueD:0;
+  const dirFrac=Math.exp(-Math.pow(angErr/25,2));
+  const distFrac=Math.exp(-Math.pow(relErr/0.35,2));
+  return {angleErrDeg:angErr,distErrM,relDistErr:relErr,
+          dirPoints:50*dirFrac,distPoints:50*distFrac,
+          points:Math.round(100*Math.sqrt(dirFrac*distFrac))};
+}
+/* One dance cycle: straight waggle run, then semicircular return loop.
+   Return side alternates each cycle -> figure-eight. */
+function danceCycle(dance){
+  if(dance.type==="round")return {waggleSec:0,returnSec:1.6,totalSec:1.6,lengthPx:56};
+  const waggleSec=Math.max(0.15,dance.durationSec);
+  const returnSec=clamp(0.55+0.35*waggleSec,0.6,1.8);
+  const lengthPx=64+56*clamp(waggleSec/3.5,0,1);
+  return {waggleSec,returnSec,totalSec:waggleSec+returnSec,lengthPx};
+}
+/* Pose at elapsed seconds. Coordinates: px relative to dance centre,
+   y down (canvas). Heading is a unit vector. */
+function dancePose(elapsedSec,dance){
+  const cyc=danceCycle(dance);
+  const t=Math.max(0,elapsedSec);
+  const cycleIndex=Math.floor(t/cyc.totalSec);
+  const tc=t-cycleIndex*cyc.totalSec;
+  if(dance.type==="round"){
+    const r=cyc.lengthPx/2, a=2*Math.PI*(tc/cyc.totalSec)*(cycleIndex%2? -1:1);
+    return {x:r*Math.sin(a),y:-r*Math.cos(a)+r*0, /* circle around centre */
+            hx:Math.cos(a)*(cycleIndex%2?-1:1),hy:Math.sin(a)*(cycleIndex%2?-1:1),
+            phase:"round",waggling:false,cycleIndex,side:cycleIndex%2?-1:1};
+  }
+  const th=dance.angleDeg*DEG;
+  const ux=Math.sin(th),uy=-Math.cos(th);   /* waggle direction: clockwise from up */
+  const vx=-uy,vy=ux;                        /* right of waggle direction */
+  const L=cyc.lengthPx, side=(cycleIndex%2===0)?1:-1;
+  if(tc<cyc.waggleSec){
+    const s=tc/cyc.waggleSec;                /* 0..1 along waggle run */
+    const along=(s-0.5)*L;
+    const wiggle=Math.sin(2*Math.PI*13*tc)*4;/* ~13 Hz abdomen waggle */
+    return {x:ux*along+vx*wiggle,y:uy*along+vy*wiggle,hx:ux,hy:uy,
+            phase:"waggle",waggling:true,cycleIndex,side};
+  }
+  const s=(tc-cyc.waggleSec)/cyc.returnSec;  /* 0..1 along return arc */
+  const a=Math.PI*s;
+  const px=(L/2)*(Math.cos(a)*ux+side*Math.sin(a)*vx);
+  const py=(L/2)*(Math.cos(a)*uy+side*Math.sin(a)*vy);
+  let hx=-Math.sin(a)*ux+side*Math.cos(a)*vx;
+  let hy=-Math.sin(a)*uy+side*Math.cos(a)*vy;
+  const m=Math.hypot(hx,hy)||1;
+  return {x:px,y:py,hx:hx/m,hy:hy/m,phase:"return",waggling:false,cycleIndex,side};
+}
+/* A recruited bee's interpreted flight: angular + distance scatter. */
+function sampleRecruit(rng,bearingDeg,distanceM,angSigmaDeg,distSigmaRel){
+  angSigmaDeg=angSigmaDeg==null?14:angSigmaDeg;
+  distSigmaRel=distSigmaRel==null?0.18:distSigmaRel;
+  return {bearingDeg:normalizeBearing(bearingDeg+gauss(rng)*angSigmaDeg),
+          distanceM:Math.max(20,distanceM*(1+gauss(rng)*distSigmaRel))};
+}
+
+/* ============ state / UI ============ */
+const $=id=>document.getElementById(id);
+const state={
+  mode:"encode",playing:true,speed:1,
+  sunDeg:120,cal:DEFAULT_CAL,
+  food:{bearingDeg:200,distanceM:1500},
+  danceTime:0,recruits:[],recruitSent:0,recruitArrived:0,
+  rng:mulberry32(20261214),
+  challenge:{food:null,guess:null,revealed:false,rounds:0,totalPoints:0,lastScore:null},
+  hints:false
+};
+function currentFood(){return state.mode==="decode"&&state.challenge.food?state.challenge.food:state.food;}
+function currentDance(){const f=currentFood();return encodeDance(f.bearingDeg,f.distanceM,state.sunDeg,state.cal);}
+
+function fmtAngle(a){return (a>0?"+":"")+a.toFixed(0)+"°"+(a>1?"（右）":a<-1?"（左）":"（正上）");}
+function refreshReadouts(){
+  const f=currentFood(),d=currentDance();
+  const hide=state.mode==="decode"&&!state.challenge.revealed&&!state.hints;
+  $("stBearing").textContent=hide?"？？":f.bearingDeg.toFixed(0)+"° "+compassName(f.bearingDeg);
+  $("stDist").textContent=hide?"？？":Math.round(f.distanceM)+" m";
+  $("stSun").textContent=state.sunDeg.toFixed(0)+"° "+compassName(state.sunDeg);
+  $("stAngle").textContent=hide?"？？":(d.type==="round"?"圓舞（無方向）":fmtAngle(d.angleDeg));
+  $("stDuration").textContent=hide?"？？":(d.type==="round"?"—":d.durationSec.toFixed(2)+" 秒");
+  $("stRecruits").textContent=state.recruitArrived+" / "+state.recruitSent;
+  $("vSun").textContent=state.sunDeg.toFixed(0)+"°";
+  $("vBearing").textContent=state.food.bearingDeg.toFixed(0)+"°";
+  $("vDist").textContent=Math.round(state.food.distanceM)+" m";
+  $("vCal").textContent=state.cal+" m/秒";
+  $("vSpeed").textContent=state.speed.toFixed(2).replace(/0$/,"")+"×";
+}
+function setFood(bearingDeg,distanceM){
+  state.food={bearingDeg:normalizeBearing(bearingDeg),distanceM:clamp(distanceM,20,MAP_RANGE_M)};
+  $("rngBearing").value=Math.round(state.food.bearingDeg);
+  $("rngDist").value=Math.round(state.food.distanceM);
+  state.danceTime=0;refreshReadouts();
+}
+function setSun(deg){state.sunDeg=normalizeBearing(deg);$("rngSun").value=Math.round(state.sunDeg);refreshReadouts();}
+function setMode(mode){
+  state.mode=mode;state.danceTime=0;state.recruits=[];
+  $("tabEncode").classList.toggle("on",mode==="encode");
+  $("tabDecode").classList.toggle("on",mode==="decode");
+  $("btnNewChallenge").classList.toggle("hidden",mode!=="decode");
+  $("btnSubmitGuess").classList.toggle("hidden",mode!=="decode");
+  $("rngBearing").disabled=mode==="decode";
+  $("rngDist").disabled=mode==="decode";
+  $("mapHint").textContent=mode==="decode"?"— 看舞後點按地圖猜花源，再送出":"— 點按地圖設定花源位置";
+  if(mode==="decode"&&!state.challenge.food)newChallenge();
+  refreshReadouts();
+}
+function newChallenge(seed){
+  const rng=seed==null?state.rng:mulberry32(seed);
+  state.challenge.food={bearingDeg:Math.floor(rng()*360),distanceM:Math.round(300+rng()*2500)};
+  state.challenge.guess=null;state.challenge.revealed=false;state.challenge.lastScore=null;
+  state.danceTime=0;state.recruits=[];
+  $("stScore").textContent="新挑戰：觀察搖擺角與持續時間，在地圖上點出你猜的花源。太陽方位 "+state.sunDeg.toFixed(0)+"°（"+compassName(state.sunDeg)+"）。";
+  refreshReadouts();
+  return state.challenge.food;
+}
+function submitGuess(bearingDeg,distanceM){
+  if(bearingDeg!=null)state.challenge.guess={bearingDeg:normalizeBearing(bearingDeg),distanceM};
+  const g=state.challenge.guess,f=state.challenge.food;
+  if(!g||!f)return null;
+  const s=scoreGuess(f.bearingDeg,f.distanceM,g.bearingDeg,g.distanceM);
+  state.challenge.lastScore=s;state.challenge.revealed=true;
+  state.challenge.rounds++;state.challenge.totalPoints+=s.points;
+  $("stScore").textContent="得分 "+s.points+" / 100（方向誤差 "+s.angleErrDeg.toFixed(0)+"°、距離誤差 "+
+    Math.round(s.distErrM)+" m）。真正花源："+f.bearingDeg.toFixed(0)+"° "+compassName(f.bearingDeg)+"、"+
+    Math.round(f.distanceM)+" m。累計 "+state.challenge.rounds+" 回合共 "+state.challenge.totalPoints+" 分。";
+  refreshReadouts();
+  return s;
+}
+function spawnRecruits(n){
+  n=n||12;const f=currentFood();
+  for(let i=0;i<n;i++){
+    const r=sampleRecruit(state.rng,f.bearingDeg,f.distanceM);
+    state.recruits.push({bearingDeg:r.bearingDeg,distanceM:r.distanceM,progress:0,
+      speed:0.10+state.rng()*0.06,done:false,success:false});
+    state.recruitSent++;
+  }
+  refreshReadouts();
+  return state.recruits.length;
+}
+function tickOnce(dtSec){
+  dtSec=dtSec==null?1/60:dtSec;
+  if(state.playing)state.danceTime+=dtSec*state.speed;
+  const f=currentFood();
+  const fo=offsetFromBearingDistance(f.bearingDeg,f.distanceM);
+  for(const r of state.recruits){
+    if(r.done)continue;
+    r.progress+=dtSec*state.speed*r.speed*(1500/Math.max(300,r.distanceM));
+    if(r.progress>=1){
+      r.progress=1;r.done=true;
+      const o=offsetFromBearingDistance(r.bearingDeg,r.distanceM);
+      r.success=Math.hypot(o.eastM-fo.eastM,o.northM-fo.northM)<=ARRIVE_RADIUS_M;
+      if(r.success)state.recruitArrived++;
+    }
+  }
+  refreshReadouts();
+  return {danceTime:state.danceTime,pose:dancePose(state.danceTime,currentDance())};
+}
+
+/* ============ drawing ============ */
+function ctxOf(id){try{const c=$(id);return c&&c.getContext?c.getContext("2d"):null;}catch(e){return null;}}
+function drawBee(ctx,x,y,hx,hy,size,waggling,t){
+  const a=Math.atan2(hy,hx);
+  ctx.save();ctx.translate(x,y);ctx.rotate(a);
+  if(waggling)ctx.rotate(Math.sin(2*Math.PI*13*t)*0.18);
+  /* wings */
+  ctx.fillStyle="rgba(220,235,255,.55)";
+  for(const s of[-1,1]){ctx.beginPath();ctx.ellipse(-size*0.05,s*size*0.42,size*0.42,size*0.20,s*0.7,0,2*Math.PI);ctx.fill();}
+  /* abdomen */
+  ctx.fillStyle="#f2b705";ctx.beginPath();ctx.ellipse(-size*0.28,0,size*0.52,size*0.34,0,0,2*Math.PI);ctx.fill();
+  ctx.fillStyle="#2b1d05";
+  for(const fx of[-0.55,-0.28,-0.02]){ctx.beginPath();ctx.ellipse(size*fx,0,size*0.09,size*0.33,0,0,2*Math.PI);ctx.fill();}
+  /* thorax + head */
+  ctx.fillStyle="#6d4c12";ctx.beginPath();ctx.arc(size*0.30,0,size*0.30,0,2*Math.PI);ctx.fill();
+  ctx.fillStyle="#2b1d05";ctx.beginPath();ctx.arc(size*0.62,0,size*0.22,0,2*Math.PI);ctx.fill();
+  ctx.restore();
+}
+function drawComb(){
+  const ctx=ctxOf("combCanvas");if(!ctx)return;
+  const W=520,H=520,cx=W/2,cy=H/2,dance=currentDance();
+  ctx.clearRect(0,0,W,H);
+  /* honeycomb hexagons */
+  ctx.strokeStyle="rgba(255,179,0,.20)";ctx.lineWidth=1.5;
+  const r=26,dx=r*1.5,dy=r*Math.sqrt(3);
+  for(let col=-1;col<W/dx+1;col++)for(let row=-1;row<H/dy+1;row++){
+    const hx=col*dx,hy=row*dy+(col%2?dy/2:0);
+    ctx.beginPath();
+    for(let k=0;k<6;k++){const a=Math.PI/3*k;const px=hx+r*Math.cos(a),py=hy+r*Math.sin(a);k?ctx.lineTo(px,py):ctx.moveTo(px,py);}
+    ctx.closePath();
+    ctx.fillStyle=((col*7+row*13)%5===0)?"rgba(255,179,0,.13)":"rgba(255,179,0,.04)";
+    ctx.fill();ctx.stroke();
+  }
+  /* vertical reference = sun direction */
+  ctx.strokeStyle="rgba(255,213,79,.85)";ctx.setLineDash([7,6]);ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(cx,H-36);ctx.lineTo(cx,44);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle="#ffd54f";ctx.beginPath();ctx.moveTo(cx,30);ctx.lineTo(cx-8,48);ctx.lineTo(cx+8,48);ctx.closePath();ctx.fill();
+  ctx.font="15px system-ui";ctx.textAlign="center";
+  ctx.fillText("垂直向上 = 太陽方向 ☀",cx,22);
+  /* waggle axis */
+  if(dance.type==="waggle"){
+    const th=dance.angleDeg*DEG,ux=Math.sin(th),uy=-Math.cos(th),L=danceCycle(dance).lengthPx;
+    ctx.strokeStyle="rgba(255,255,255,.75)";ctx.setLineDash([3,5]);ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(cx-ux*(L/2+34),cy-uy*(L/2+34));ctx.lineTo(cx+ux*(L/2+34),cy+uy*(L/2+34));ctx.stroke();ctx.setLineDash([]);
+    /* angle arc */
+    ctx.strokeStyle="#ffb300";ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.arc(cx,cy,86,-Math.PI/2,-Math.PI/2+th,th<0);ctx.stroke();
+    const hide=state.mode==="decode"&&!state.challenge.revealed&&!state.hints;
+    ctx.fillStyle="#ffb300";ctx.font="bold 16px system-ui";
+    ctx.fillText(hide?"搖擺角 ？？":"搖擺角 "+fmtAngle(dance.angleDeg),cx, H-14);
+  }else{
+    ctx.fillStyle="#ffb300";ctx.font="bold 16px system-ui";
+    ctx.fillText("圓舞：花源很近（< 約 50 m），不帶方向資訊",cx,H-14);
+  }
+  /* trail of recent poses */
+  ctx.fillStyle="rgba(255,213,79,.35)";
+  for(let i=1;i<=26;i++){
+    const p=dancePose(Math.max(0,state.danceTime-i*0.045),dance);
+    ctx.beginPath();ctx.arc(cx+p.x*1.55,cy+p.y*1.55,3.2,0,2*Math.PI);ctx.fill();
+  }
+  const pose=dancePose(state.danceTime,dance);
+  drawBee(ctx,cx+pose.x*1.55,cy+pose.y*1.55,pose.hx,pose.hy,30,pose.waggling,state.danceTime);
+  ctx.fillStyle="#c9b18a";ctx.font="13px system-ui";ctx.textAlign="left";
+  ctx.fillText(pose.phase==="waggle"?"搖擺段（傳遞資訊）":pose.phase==="round"?"圓舞":"回程圈（左右交替成 8 字）",14,H-14);
+}
+function drawMap(){
+  const ctx=ctxOf("mapCanvas");if(!ctx)return;
+  const W=520,H=520,cx=W/2,cy=H/2,scale=(W/2-26)/MAP_RANGE_M;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle="#14240f";ctx.fillRect(0,0,W,H);
+  /* range rings */
+  ctx.font="12px system-ui";ctx.textAlign="left";
+  for(const rm of[500,1000,2000,3000]){
+    ctx.strokeStyle="rgba(255,255,255,.18)";ctx.lineWidth=1;
+    ctx.beginPath();ctx.arc(cx,cy,rm*scale,0,2*Math.PI);ctx.stroke();
+    ctx.fillStyle="rgba(255,255,255,.55)";ctx.fillText(rm+" m",cx+4,cy-rm*scale+13);
+  }
+  /* cardinal labels */
+  ctx.fillStyle="#e8f5e9";ctx.font="bold 16px system-ui";ctx.textAlign="center";
+  ctx.fillText("北 N",cx,22);ctx.fillText("南",cx,H-10);ctx.fillText("東",W-20,cy+5);ctx.fillText("西",20,cy+5);
+  /* sun direction */
+  const so=offsetFromBearingDistance(state.sunDeg,MAP_RANGE_M*0.92);
+  const sx=cx+so.eastM*scale,sy=cy-so.northM*scale;
+  ctx.strokeStyle="rgba(255,213,79,.5)";ctx.setLineDash([6,6]);
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(sx,sy);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle="#ffd54f";ctx.beginPath();ctx.arc(sx,sy,13,0,2*Math.PI);ctx.fill();
+  ctx.fillStyle="#241a00";ctx.font="bold 12px system-ui";ctx.fillText("☀",sx,sy+4);
+  const f=currentFood();
+  const hide=state.mode==="decode"&&!state.challenge.revealed;
+  /* recruits */
+  for(const r of state.recruits){
+    const o=offsetFromBearingDistance(r.bearingDeg,r.distanceM*r.progress);
+    const x=cx+o.eastM*scale,y=cy-o.northM*scale;
+    const h=offsetFromBearingDistance(r.bearingDeg,1);
+    drawBee(ctx,x,y,h.eastM,-h.northM,11,false,0);
+    if(r.done){ctx.fillStyle=r.success?"#9ccc65":"rgba(255,255,255,.5)";
+      ctx.beginPath();ctx.arc(x,y,3,0,2*Math.PI);ctx.fill();}
+  }
+  /* food */
+  if(!hide){
+    const o=offsetFromBearingDistance(f.bearingDeg,f.distanceM);
+    const x=cx+o.eastM*scale,y=cy-o.northM*scale;
+    ctx.strokeStyle="rgba(255,179,0,.65)";ctx.setLineDash([4,5]);
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(x,y);ctx.stroke();ctx.setLineDash([]);
+    ctx.font="26px system-ui";ctx.fillText("🌸",x,y+9);
+  }
+  /* guess marker */
+  if(state.mode==="decode"&&state.challenge.guess){
+    const g=state.challenge.guess,o=offsetFromBearingDistance(g.bearingDeg,g.distanceM);
+    const x=cx+o.eastM*scale,y=cy-o.northM*scale;
+    ctx.strokeStyle="#4fc3f7";ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.moveTo(x-11,y-11);ctx.lineTo(x+11,y+11);ctx.moveTo(x+11,y-11);ctx.lineTo(x-11,y+11);ctx.stroke();
+    ctx.fillStyle="#4fc3f7";ctx.font="13px system-ui";ctx.fillText("你的猜測",x,y-16);
+  }
+  /* hive */
+  ctx.font="28px system-ui";ctx.fillText("🏠",cx,cy+10);
+  ctx.fillStyle="#fff";ctx.font="13px system-ui";ctx.fillText("蜂巢",cx,cy+30);
+}
+function draw(){drawComb();drawMap();}
+
+/* ============ events ============ */
+$("tabEncode").addEventListener("click",()=>setMode("encode"));
+$("tabDecode").addEventListener("click",()=>setMode("decode"));
+$("btnPlay").addEventListener("click",()=>{
+  state.playing=!state.playing;
+  $("btnPlay").textContent=state.playing?"⏸ 暫停":"▶ 播放";
+});
+$("btnReset").addEventListener("click",()=>{state.danceTime=0;state.recruits=[];refreshReadouts();});
+$("btnRecruit").addEventListener("click",()=>spawnRecruits(12));
+$("btnNewChallenge").addEventListener("click",()=>newChallenge());
+$("btnSubmitGuess").addEventListener("click",()=>{
+  if(!state.challenge.guess){$("stScore").textContent="先在地圖上點出你猜的花源位置，再送出。";return;}
+  submitGuess();
+});
+$("chkHints").addEventListener("change",e=>{state.hints=e.target.checked;refreshReadouts();});
+$("rngSun").addEventListener("input",e=>setSun(+e.target.value));
+$("rngBearing").addEventListener("input",e=>setFood(+e.target.value,state.food.distanceM));
+$("rngDist").addEventListener("input",e=>setFood(state.food.bearingDeg,+e.target.value));
+$("rngCal").addEventListener("input",e=>{state.cal=+e.target.value;refreshReadouts();});
+$("rngSpeed").addEventListener("input",e=>{state.speed=+e.target.value;refreshReadouts();});
+
+function mapPointer(ev){
+  const c=$("mapCanvas"),rect=c.getBoundingClientRect();
+  const px=(ev.clientX-rect.left)*(c.width/rect.width);
+  const py=(ev.clientY-rect.top)*(c.height/rect.height);
+  const scale=(c.width/2-26)/MAP_RANGE_M;
+  const east=(px-c.width/2)/scale, north=(c.height/2-py)/scale;
+  const bd=bearingDistanceFromOffset(east,north);
+  if(bd.distanceM>MAP_RANGE_M)bd.distanceM=MAP_RANGE_M;
+  if(state.mode==="decode"){
+    if(state.challenge.revealed)return;
+    state.challenge.guess={bearingDeg:bd.bearingDeg,distanceM:Math.max(50,bd.distanceM)};
+    $("stScore").textContent="已標記猜測："+bd.bearingDeg.toFixed(0)+"°、約 "+Math.round(bd.distanceM)+" m。按「送出猜測」看分數。";
+  }else{
+    setFood(bd.bearingDeg,Math.max(20,bd.distanceM));
+  }
+}
+$("mapCanvas").addEventListener("pointerdown",mapPointer);
+
+refreshReadouts();draw();
+let lastTs=null;
+function frame(ts){
+  if(lastTs!=null&&state.playing)tickOnce(Math.min(0.05,(ts-lastTs)/1000));
+  lastTs=ts;draw();
+  if(window.requestAnimationFrame)window.requestAnimationFrame(frame);
+}
+if(window.requestAnimationFrame)window.requestAnimationFrame(frame);
+
+window.__app={state,encodeDance,decodeDance,normalizeAngle,normalizeBearing,angleDiff,
+  bearingDistanceFromOffset,offsetFromBearingDistance,compassName,scoreGuess,
+  danceCycle,dancePose,sampleRecruit,mulberry32,gauss,currentDance,currentFood,
+  setFood,setSun,setMode,newChallenge,submitGuess,spawnRecruits,tickOnce,
+  ROUND_DANCE_MAX_M,DEFAULT_CAL,MAP_RANGE_M,ARRIVE_RADIUS_M};
+</script>
+</body>
+</html>
