@@ -1,6 +1,6 @@
 # 蜜蜂搖擺舞 Bee Waggle Dance
 
-線上版：https://kavalan-whisky.github.io/bee-dance/
+線上版：https://whiskyboss.github.io/bee-dance/
 
 互動模擬蜜蜂的搖擺舞（8 字舞）溝通：採蜜蜂在垂直蜂脾上以搖擺段的角度與持續時間，編碼食物相對太陽的方向與距離。
 
